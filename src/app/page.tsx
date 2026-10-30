@@ -1,1112 +1,1509 @@
 "use client";
-
+import { useEffect, useState, useRef, useMemo, type FormEvent } from "react";
 import {
-  AlertTriangle,
-  ArrowRight,
-  Bell,
-  CalendarClock,
-  CheckCircle2,
   ChefHat,
-  Clock3,
-  Flame,
-  Gauge,
-  HandPlatter,
   LayoutDashboard,
-  ListChecks,
-  Minus,
-  MoreHorizontal,
-  PackageCheck,
-  PackagePlus,
-  PanelRightOpen,
+  Flame,
   Plus,
-  Power,
+  ArrowRight,
   Search,
-  Settings2,
-  ShieldCheck,
-  Sparkles,
-  TimerReset,
-  Truck,
-  UsersRound,
-  Utensils,
-  Warehouse,
+  Clock3,
+  Check,
+  CheckCheck,
+  Pause,
+  Play,
+  ArrowUpRight,
+  Leaf,
+  Package,
+  Users,
+  BarChart3,
+  ClipboardList,
+  X,
+  RotateCcw,
+  Command,
+  Download,
+  AlertTriangle,
+  ChevronRight,
+  CheckCircle2,
+  UtensilsCrossed,
+  History,
+  Menu,
+  Home,
 } from "lucide-react";
-import { FormEvent, useMemo, useState } from "react";
-
-type View = "Command" | "Intake" | "Prep" | "Inventory" | "Insights" | "Crew";
-type OrderStatus = "New" | "Fire" | "Plating" | "Ready";
-type Priority = "Normal" | "Rush" | "VIP";
-type StationName = "Grill" | "Saute" | "Garde Manger" | "Pastry";
-
-type KitchenOrder = {
-  id: string;
-  table: string;
-  guest: string;
-  channel: "Dining room" | "Patio" | "Pickup" | "Delivery";
-  station: StationName;
-  chef: string;
-  status: OrderStatus;
-  priority: Priority;
-  elapsed: number;
-  promised: string;
-  course: string;
-  notes: string;
-  allergy?: string;
-  held?: boolean;
-  items: Array<{ name: string; qty: number; modifier?: string }>;
-};
-
-type PrepTask = {
-  id: string;
-  title: string;
-  station: StationName;
-  detail: string;
-  eta: string;
-  done: boolean;
-};
-
-type InventoryItem = {
-  name: string;
-  station: StationName;
-  qty: number;
-  par: number;
-  unit: string;
-  supplier: string;
-};
-
-type StationState = {
-  name: StationName;
-  chef: string;
-  load: number;
-  temp: string;
-  accent: string;
-  open: boolean;
-};
-
-const statusOrder: OrderStatus[] = ["New", "Fire", "Plating", "Ready"];
-const stationOptions: Array<"All stations" | StationName> = ["All stations", "Grill", "Saute", "Garde Manger", "Pastry"];
-const priorityOptions: Array<"All priority" | Priority> = ["All priority", "Normal", "Rush", "VIP"];
-
-const chefByStation: Record<StationName, string> = {
-  Grill: "Mateo",
-  Saute: "Nora",
-  "Garde Manger": "Elena",
-  Pastry: "Simone",
-};
-
-const initialOrders: KitchenOrder[] = [
-  {
-    id: "KF-1048",
-    table: "Table 12",
-    guest: "Avery Chen",
-    channel: "Dining room",
-    station: "Grill",
-    chef: "Mateo",
-    status: "Fire",
-    priority: "VIP",
-    elapsed: 18,
-    promised: "07:42 PM",
-    course: "Mains",
-    allergy: "Tree nut",
-    notes: "Anniversary table. Fire steak last, sauce on side.",
-    items: [
-      { qty: 2, name: "Ribeye", modifier: "medium rare" },
-      { qty: 1, name: "Charred broccolini" },
-      { qty: 1, name: "Truffle jus", modifier: "side" },
-    ],
-  },
-  {
-    id: "KF-1049",
-    table: "Table 4",
-    guest: "Priya Shah",
-    channel: "Patio",
-    station: "Saute",
-    chef: "Nora",
-    status: "New",
-    priority: "Rush",
-    elapsed: 4,
-    promised: "07:33 PM",
-    course: "Mains",
-    notes: "Guest is pacing to theater reservation.",
-    items: [
-      { qty: 1, name: "Wild mushroom risotto", modifier: "no parmesan" },
-      { qty: 1, name: "Seared scallops" },
-    ],
-  },
-  {
-    id: "KF-1050",
-    table: "Pickup 7",
-    guest: "Noah Williams",
-    channel: "Pickup",
-    station: "Garde Manger",
-    chef: "Elena",
-    status: "Plating",
-    priority: "Normal",
-    elapsed: 11,
-    promised: "07:29 PM",
-    course: "Cold",
-    notes: "Package dressing separately.",
-    items: [
-      { qty: 2, name: "Harvest salad" },
-      { qty: 1, name: "Burrata", modifier: "extra basil" },
-    ],
-  },
-  {
-    id: "KF-1051",
-    table: "Table 19",
-    guest: "Marcus Lee",
-    channel: "Dining room",
-    station: "Pastry",
-    chef: "Simone",
-    status: "Ready",
-    priority: "Normal",
-    elapsed: 7,
-    promised: "07:25 PM",
-    course: "Dessert",
-    notes: "Hold candle until runner arrives.",
-    items: [
-      { qty: 1, name: "Chocolate souffle" },
-      { qty: 2, name: "Espresso" },
-    ],
-  },
-  {
-    id: "KF-1052",
-    table: "Delivery 3",
-    guest: "UrbanEats",
-    channel: "Delivery",
-    station: "Grill",
-    chef: "Mateo",
-    status: "New",
-    priority: "Rush",
-    elapsed: 2,
-    promised: "07:37 PM",
-    course: "Mains",
-    notes: "Courier arriving early.",
-    items: [
-      { qty: 1, name: "Smash burger", modifier: "no onion" },
-      { qty: 1, name: "Sea salt fries" },
-    ],
-  },
-  {
-    id: "KF-1053",
-    table: "Table 8",
-    guest: "Sofia Garcia",
-    channel: "Dining room",
-    station: "Saute",
-    chef: "Nora",
-    status: "Fire",
-    priority: "Normal",
-    elapsed: 13,
-    promised: "07:39 PM",
-    course: "Mains",
-    allergy: "Shellfish",
-    notes: "Confirm separate pan before plate.",
-    items: [
-      { qty: 1, name: "Lemon chicken" },
-      { qty: 1, name: "Pommes puree" },
-      { qty: 1, name: "Seasonal greens" },
-    ],
-  },
-  {
-    id: "KF-1054",
-    table: "Table 15",
-    guest: "Mina Patel",
-    channel: "Dining room",
-    station: "Garde Manger",
-    chef: "Elena",
-    status: "Plating",
-    priority: "VIP",
-    elapsed: 16,
-    promised: "07:31 PM",
-    course: "Starters",
-    notes: "Send with sommelier pairing.",
-    items: [
-      { qty: 2, name: "Tuna crudo" },
-      { qty: 1, name: "Citrus salad" },
-    ],
-  },
+import Welcome from "@/components/Welcome";
+import {
+  seed,
+  decode,
+  stages,
+  stations,
+  supplies,
+  prepTasks,
+  changeTicket,
+  createTicket,
+  toggleStation,
+  togglePrep,
+  restock,
+  type Kitchen,
+  type Ticket,
+  type Draft,
+  type Station,
+} from "@/lib/kitchen";
+const KEY = "kitchenflow-atelier-v2";
+const nav = [
+  { name: "Overview", icon: LayoutDashboard },
+  { name: "Live tickets", icon: Flame },
+  { name: "Mise en place", icon: ClipboardList },
+  { name: "Pantry", icon: Package },
+  { name: "The brigade", icon: Users },
+  { name: "Service insights", icon: BarChart3 },
 ];
-
-const initialStations: StationState[] = [
-  { name: "Grill", chef: "Mateo", load: 82, temp: "Hot", accent: "from-orange-400 to-red-500", open: true },
-  { name: "Saute", chef: "Nora", load: 68, temp: "Balanced", accent: "from-emerald-300 to-cyan-400", open: true },
-  { name: "Garde Manger", chef: "Elena", load: 54, temp: "Calm", accent: "from-sky-300 to-indigo-400", open: true },
-  { name: "Pastry", chef: "Simone", load: 41, temp: "Clear", accent: "from-fuchsia-300 to-rose-400", open: true },
+const team = [
+  { name: "Mateo", role: "Grill lead", initial: "M", station: "Grill" },
+  { name: "Nora", role: "Sauté chef", initial: "N", station: "Sauté" },
+  {
+    name: "Elena",
+    role: "Garde manger",
+    initial: "E",
+    station: "Cold kitchen",
+  },
+  { name: "Simone", role: "Pastry chef", initial: "S", station: "Pastry" },
 ];
-
-const crew = [
-  { name: "Mateo", role: "Grill lead", state: "Firing mains", score: 96 },
-  { name: "Nora", role: "Saute", state: "Two pans active", score: 91 },
-  { name: "Elena", role: "Cold station", state: "Plating starters", score: 88 },
-  { name: "Simone", role: "Pastry", state: "Dessert pass", score: 94 },
-];
-
-const initialPrepTasks: PrepTask[] = [
-  { id: "prep-1", title: "Sauce reset", station: "Saute", detail: "Top mushroom stock and mount two pans.", eta: "7 min", done: false },
-  { id: "prep-2", title: "VIP amuse", station: "Garde Manger", detail: "Send citrus crudo bite for table 15.", eta: "4 min", done: false },
-  { id: "prep-3", title: "Dessert fire", station: "Pastry", detail: "Start souffle for table 19 when runner clears mains.", eta: "11 min", done: true },
-  { id: "prep-4", title: "Protein pull", station: "Grill", detail: "Bring two ribeyes to pass temperature.", eta: "5 min", done: false },
-];
-
-const initialInventory: InventoryItem[] = [
-  { name: "Ribeye portions", station: "Grill", qty: 7, par: 12, unit: "cuts", supplier: "Prime House" },
-  { name: "Sea scallops", station: "Saute", qty: 9, par: 10, unit: "orders", supplier: "Harbor Direct" },
-  { name: "Burrata", station: "Garde Manger", qty: 4, par: 8, unit: "balls", supplier: "Luna Dairy" },
-  { name: "Chocolate souffle base", station: "Pastry", qty: 11, par: 10, unit: "cups", supplier: "In-house prep" },
-];
-
-const navItems: Array<{ label: View; icon: typeof LayoutDashboard }> = [
-  { label: "Command", icon: LayoutDashboard },
-  { label: "Intake", icon: HandPlatter },
-  { label: "Prep", icon: ListChecks },
-  { label: "Inventory", icon: Warehouse },
-  { label: "Insights", icon: Gauge },
-  { label: "Crew", icon: UsersRound },
-];
-
-const statusStyles: Record<OrderStatus, string> = {
-  New: "border-sky-300/30 bg-sky-300/10 text-sky-100",
-  Fire: "border-orange-300/40 bg-orange-300/10 text-orange-100",
-  Plating: "border-fuchsia-300/40 bg-fuchsia-300/10 text-fuchsia-100",
-  Ready: "border-emerald-300/40 bg-emerald-300/10 text-emerald-100",
-};
-
-const priorityStyles: Record<Priority, string> = {
-  Normal: "bg-white/8 text-white/70",
-  Rush: "bg-amber-300/14 text-amber-100 ring-1 ring-amber-300/25",
-  VIP: "bg-rose-300/14 text-rose-100 ring-1 ring-rose-300/30",
-};
-
-function getNextStatus(status: OrderStatus) {
-  const index = statusOrder.indexOf(status);
-  return statusOrder[Math.min(index + 1, statusOrder.length - 1)];
-}
-
-function getNextPriority(priority: Priority): Priority {
-  if (priority === "Normal") return "Rush";
-  if (priority === "Rush") return "VIP";
-  return "Normal";
-}
-
-export default function Home() {
-  const [orders, setOrders] = useState(initialOrders);
-  const [activeOrderId, setActiveOrderId] = useState(initialOrders[0].id);
-  const [activeView, setActiveView] = useState<View>("Command");
-  const [station, setStation] = useState<(typeof stationOptions)[number]>("All stations");
-  const [priority, setPriority] = useState<(typeof priorityOptions)[number]>("All priority");
-  const [query, setQuery] = useState("");
-  const [showWelcome, setShowWelcome] = useState(true);
-  const [completedOrders, setCompletedOrders] = useState(18);
-  const [serviceLog, setServiceLog] = useState<string[]>([
-    "Pastry marked KF-1051 ready for runner.",
-    "Saute confirmed shellfish pan separation.",
-  ]);
-  const [prepTasks, setPrepTasks] = useState(initialPrepTasks);
-  const [inventory, setInventory] = useState(initialInventory);
-  const [stations, setStations] = useState(initialStations);
-  const [intakeDraft, setIntakeDraft] = useState({
-    table: "Table 21",
-    guest: "New guest",
-    item: "Chef tasting course",
-    station: "Grill" as StationName,
-    priority: "Normal" as Priority,
-    notes: "Fire with next mains wave.",
+const age = (t: Ticket, now: number) =>
+  Math.max(0, Math.floor((now - t.created) / 60000));
+const clock = (n: number) =>
+  new Date(n).toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
   });
-
-  const filteredOrders = useMemo(() => {
-    return orders.filter((order) => {
-      const matchesStation = station === "All stations" || order.station === station;
-      const matchesPriority = priority === "All priority" || order.priority === priority;
-      const text = `${order.id} ${order.table} ${order.guest} ${order.items
-        .map((item) => item.name)
-        .join(" ")}`.toLowerCase();
-
-      return matchesStation && matchesPriority && text.includes(query.toLowerCase());
-    });
-  }, [orders, priority, query, station]);
-
-  const activeOrder = orders.find((order) => order.id === activeOrderId) ?? orders[0];
-  const rushCount = orders.filter((order) => order.priority !== "Normal").length;
-  const readyCount = orders.filter((order) => order.status === "Ready").length;
-  const heldCount = orders.filter((order) => order.held).length;
-  const averageTime = orders.length
-    ? Math.round(orders.reduce((sum, order) => sum + order.elapsed, 0) / orders.length)
-    : 0;
-  const lowStockCount = inventory.filter((item) => item.qty < item.par).length;
-
-  const pushLog = (message: string) => {
-    setServiceLog((current) => [message, ...current].slice(0, 5));
-  };
-
-  const selectView = (view: View) => {
-    setActiveView(view);
-    window.history.replaceState(null, "", `#${view.toLowerCase()}`);
-  };
-
-  const endService = () => {
-    setShowWelcome(true);
-    setActiveView("Command");
-    window.history.replaceState(null, "", "#welcome");
-  };
-
-  const advanceOrder = (id: string) => {
-    setOrders((current) =>
-      current.map((order) =>
-        order.id === id && !order.held
-          ? { ...order, status: getNextStatus(order.status), elapsed: order.elapsed + 1 }
-          : order,
-      ),
-    );
-    const order = orders.find((item) => item.id === id);
-    if (order) pushLog(`${order.id} moved to ${getNextStatus(order.status)}.`);
-  };
-
-  const toggleHold = (id: string) => {
-    setOrders((current) => current.map((order) => (order.id === id ? { ...order, held: !order.held } : order)));
-    const order = orders.find((item) => item.id === id);
-    if (order) pushLog(`${order.id} ${order.held ? "released from hold" : "placed on hold"}.`);
-  };
-
-  const cyclePriority = (id: string) => {
-    setOrders((current) =>
-      current.map((order) => (order.id === id ? { ...order, priority: getNextPriority(order.priority) } : order)),
-    );
-    const order = orders.find((item) => item.id === id);
-    if (order) pushLog(`${order.id} priority changed to ${getNextPriority(order.priority)}.`);
-  };
-
-  const completeOrder = (id: string) => {
-    const order = orders.find((item) => item.id === id);
-    setOrders((current) => current.filter((item) => item.id !== id));
-    setCompletedOrders((count) => count + 1);
-    if (order) pushLog(`${order.id} completed and cleared from the pass.`);
-  };
-
-  const createOrder = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const nextNumber = 1055 + orders.length + completedOrders;
-    const newOrder: KitchenOrder = {
-      id: `KF-${nextNumber}`,
-      table: intakeDraft.table,
-      guest: intakeDraft.guest,
-      channel: "Dining room",
-      station: intakeDraft.station,
-      chef: chefByStation[intakeDraft.station],
-      status: "New",
-      priority: intakeDraft.priority,
-      elapsed: 0,
-      promised: "08:05 PM",
-      course: "Mains",
-      notes: intakeDraft.notes,
-      items: [{ qty: 1, name: intakeDraft.item }],
+export default function KitchenFlow() {
+  const [s, setS] = useState<Kitchen | null>(null),
+    [welcome, setWelcome] = useState(true),
+    [view, setView] = useState("Overview"),
+    [now, setNow] = useState(0),
+    [selected, setSelected] = useState<string | null>(null),
+    [query, setQuery] = useState(""),
+    [station, setStation] = useState("All stations"),
+    [showForm, setShowForm] = useState(false),
+    [toast, setToast] = useState(""),
+    [saveError, setSaveError] = useState(""),
+    [tour, setTour] = useState(-1),
+    [menu, setMenu] = useState(false),
+    [history, setHistory] = useState(false),
+    [command, setCommand] = useState(false),
+    [reset, setReset] = useState(false);
+  const stateRef = useRef<Kitchen | null>(null),
+    dialogRef = useRef<HTMLDialogElement>(null),
+    detailRef = useRef<HTMLDialogElement>(null);
+  // Hydrate the versioned browser-only workspace once after the server-rendered welcome screen.
+  /* eslint-disable react-hooks/set-state-in-effect -- One-time browser storage hydration after SSR. */
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(KEY);
+      const next = raw ? decode(raw) : seed();
+      stateRef.current = next;
+      setS(next);
+      setWelcome(sessionStorage.getItem("kf-entered") !== "yes");
+    } catch {
+      const next = seed();
+      stateRef.current = next;
+      setS(next);
+      setSaveError(
+        "Saved data could not be opened. Reset the demo to start fresh.",
+      );
+    }
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    const sync = (e: StorageEvent) => {
+      if (e.key === KEY && e.newValue) {
+        try {
+          const next = decode(e.newValue);
+          stateRef.current = next;
+          setS(next);
+          setToast("Workspace updated from another tab.");
+        } catch {
+          setSaveError("Another tab saved an unreadable workspace.");
+        }
+      }
     };
-
-    setOrders((current) => [newOrder, ...current]);
-    setActiveOrderId(newOrder.id);
-    setActiveView("Command");
-    pushLog(`${newOrder.id} opened for ${newOrder.table}.`);
-  };
-
-  const togglePrep = (id: string) => {
-    setPrepTasks((current) => current.map((task) => (task.id === id ? { ...task, done: !task.done } : task)));
-    const task = prepTasks.find((item) => item.id === id);
-    if (task) pushLog(`${task.title} marked ${task.done ? "open" : "done"}.`);
-  };
-
-  const restockItem = (name: string) => {
-    setInventory((current) => current.map((item) => (item.name === name ? { ...item, qty: item.par + 4 } : item)));
-    pushLog(`${name} restocked above par.`);
-  };
-
-  const toggleStation = (name: StationName) => {
-    setStations((current) => current.map((item) => (item.name === name ? { ...item, open: !item.open } : item)));
-    pushLog(`${name} station availability updated.`);
-  };
-
-  return (
-    <main className="min-h-screen overflow-hidden bg-[#090a0b] text-white">
-      <div className="pointer-events-none fixed inset-0 bg-[radial-gradient(circle_at_18%_18%,rgba(245,158,11,0.18),transparent_28rem),radial-gradient(circle_at_82%_12%,rgba(34,211,238,0.13),transparent_30rem),linear-gradient(135deg,rgba(255,255,255,0.045),transparent_38%)]" />
-      <div className="pointer-events-none fixed inset-0 soft-grid opacity-[0.16]" />
-
-      {showWelcome ? (
-        <section className="welcome-gate">
-          <div className="welcome-card">
-            <div className="brand-mark mx-auto">
-              <ChefHat size={25} />
-            </div>
-            <span className="pill pill-warm mt-8">
-              <Sparkles size={14} />
-              Premium service console
-            </span>
-            <h1 className="mt-5 text-4xl font-semibold tracking-tight sm:text-6xl">Welcome to KitchenFlow.</h1>
-            <p className="mx-auto mt-5 max-w-2xl text-sm leading-7 text-white/58 sm:text-base">
-              A calm, high-performance command layer for kitchens that move fast and still care about every plate.
-            </p>
-            <button className="primary-button mx-auto mt-8 min-w-52" type="button" onClick={() => setShowWelcome(false)}>
-              Enter service
-              <ArrowRight size={17} />
-            </button>
-          </div>
-        </section>
-      ) : null}
-
-      <div className="relative flex min-h-screen">
-        <aside className="hidden w-24 shrink-0 border-r border-white/10 bg-black/30 px-4 py-6 backdrop-blur-xl lg:block">
-          <div className="flex h-full flex-col items-center justify-between">
-            <div className="space-y-8">
-              <button className="brand-mark" type="button" onClick={() => selectView("Command")} aria-label="KitchenFlow home">
-                <ChefHat size={24} />
-              </button>
-
-              <nav className="flex flex-col gap-3">
-                {navItems.map((item) => {
-                  const Icon = item.icon;
-                  return (
-                    <button
-                      className={`nav-icon ${activeView === item.label ? "nav-icon-active" : ""}`}
-                      key={item.label}
-                      type="button"
-                      aria-label={item.label}
-                      title={item.label}
-                      onClick={() => selectView(item.label)}
-                    >
-                      <Icon size={19} />
-                    </button>
-                  );
-                })}
-              </nav>
-            </div>
-
-            <button className="nav-icon" type="button" aria-label="Kitchen alerts" onClick={() => selectView("Insights")}>
-              <Bell size={18} />
-            </button>
-          </div>
-        </aside>
-
-        <section className="flex min-w-0 flex-1 flex-col">
-          <header className="sticky top-0 z-30 border-b border-white/10 bg-[#090a0b]/82 px-5 py-4 backdrop-blur-xl sm:px-7 lg:px-9">
-            <div className="flex flex-col gap-5 xl:flex-row xl:items-center xl:justify-between">
-              <div className="animate-rise">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="pill pill-warm">
-                    <Flame size={14} />
-                    Dinner service live
-                  </span>
-                  <span className="text-sm text-white/50">Friday, 7:24 PM</span>
-                </div>
-                <h1 className="mt-3 text-3xl font-semibold tracking-tight text-white sm:text-5xl">
-                  {activeView === "Command" ? "Welcome to KitchenFlow." : activeView}
-                </h1>
-                <p className="mt-3 max-w-2xl text-sm leading-6 text-white/55 sm:text-base">
-                  {activeView === "Command"
-                    ? "The calm command center for every ticket, station, chef, and promise time."
-                    : "Every module is wired into the same live service state, so the product feels like a real kitchen tool."}
-                </p>
-              </div>
-
-              <div className="grid gap-3 sm:grid-cols-3 xl:w-[520px]">
-                {[
-                  { label: "Open tickets", value: orders.length, icon: Utensils },
-                  { label: "Rush / VIP", value: rushCount, icon: AlertTriangle },
-                  { label: "Ready now", value: readyCount, icon: PackageCheck },
-                ].map((item, index) => {
-                  const Icon = item.icon;
-
-                  return (
-                    <div className="metric-tile animate-rise" key={item.label} style={{ animationDelay: `${index * 80}ms` }}>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs uppercase tracking-[0.18em] text-white/40">{item.label}</span>
-                        <Icon className="text-amber-200" size={17} />
-                      </div>
-                      <p className="mt-4 text-3xl font-semibold">{item.value}</p>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="mt-5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-              <nav className="mobile-nav lg:hidden" aria-label="KitchenFlow modules">
-                {navItems.map((item) => (
-                  <button
-                    className={`tab-button ${activeView === item.label ? "tab-button-active" : ""}`}
-                    key={item.label}
-                    type="button"
-                    onClick={() => selectView(item.label)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </nav>
-
-              <button className="exit-service-button lg:ml-auto" type="button" onClick={endService}>
-                <Power size={15} />
-                End service
-              </button>
-            </div>
-          </header>
-
-          <div className="flex-1 p-5 sm:p-7 lg:p-9">
-            {activeView === "Command" ? renderCommandView() : null}
-            {activeView === "Intake" ? renderIntakeView() : null}
-            {activeView === "Prep" ? renderPrepView() : null}
-            {activeView === "Inventory" ? renderInventoryView() : null}
-            {activeView === "Insights" ? renderInsightsView() : null}
-            {activeView === "Crew" ? renderCrewView() : null}
-          </div>
-        </section>
-      </div>
-    </main>
+    window.addEventListener("storage", sync);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("storage", sync);
+    };
+  }, []);
+  /* eslint-enable react-hooks/set-state-in-effect */
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 4500);
+    return () => clearTimeout(t);
+  }, [toast]);
+  useEffect(() => {
+    const keys = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key === "k") {
+        e.preventDefault();
+        setCommand((x) => !x);
+      }
+    };
+    document.addEventListener("keydown", keys);
+    return () => document.removeEventListener("keydown", keys);
+  }, []);
+  const modal = showForm || command || reset;
+  useEffect(() => {
+    if (modal) dialogRef.current?.showModal();
+    else dialogRef.current?.close();
+  }, [modal]);
+  useEffect(() => {
+    if (selected) detailRef.current?.showModal();
+    else detailRef.current?.close();
+  }, [selected]);
+  function enter() {
+    setWelcome(false);
+    try {
+      sessionStorage.setItem("kf-entered", "yes");
+    } catch {}
+    setView("Overview");
+  }
+  function save(next: Kitchen) {
+    localStorage.setItem(KEY, JSON.stringify(next));
+    stateRef.current = next;
+    setS(next);
+    setSaveError("");
+  }
+  function mutate(fn: (current: Kitchen) => Kitchen) {
+    try {
+      const current = stateRef.current;
+      if (!current) return false;
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const stored = decode(raw);
+        if (stored.revision > current.revision) {
+          stateRef.current = stored;
+          setS(stored);
+          throw Error(
+            "This workspace changed in another tab. Review the update, then try again.",
+          );
+        }
+      }
+      const next = fn(current);
+      save(next);
+      setToast(next.events[0]?.text ?? "Saved");
+      return true;
+    } catch (e) {
+      setToast(e instanceof Error ? e.message : "Could not save this change.");
+      if (e instanceof DOMException)
+        setSaveError(
+          "Browser storage is unavailable. Your last saved state is unchanged. Allow storage and retry.",
+        );
+      return false;
+    }
+  }
+  function go(name: string) {
+    setView(name);
+    setMenu(false);
+    setSelected(null);
+    setHistory(false);
+  }
+  function exportData() {
+    if (!s) return;
+    const url = URL.createObjectURL(
+      new Blob([JSON.stringify(s, null, 2)], { type: "application/json" }),
+    );
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "kitchenflow-service.json";
+    a.click();
+    URL.revokeObjectURL(url);
+    setToast("Service data exported.");
+  }
+  const active = useMemo(
+    () => s?.tickets.filter((t) => t.stage !== "Completed") ?? [],
+    [s],
   );
-
-  function renderCommandView() {
+  const complete = s?.tickets.filter((t) => t.stage === "Completed") ?? [],
+    filtered = (history ? complete : active).filter(
+      (t) =>
+        (station === "All stations" || t.station === station) &&
+        `${t.table} ${t.guest} ${t.items} ${t.id}`
+          .toLowerCase()
+          .includes(query.toLowerCase()),
+    ),
+    picked = s?.tickets.find((t) => t.id === selected),
+    ready = active.filter((t) => t.stage === "Ready").length,
+    overdue = active.filter((t) => t.due < now).length,
+    average = complete.length
+      ? Math.round(
+          complete.reduce(
+            (sum, t) => sum + ((t.completed ?? now) - t.created) / 60000,
+            0,
+          ) / complete.length,
+        )
+      : null;
+  if (welcome)
     return (
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_390px]">
-        <section className="min-w-0 space-y-5">
-          <div className="control-bar animate-rise">
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-white/35" size={18} />
-              <input
-                className="h-12 w-full rounded-2xl border border-white/10 bg-white/[0.06] pl-11 pr-4 text-sm text-white outline-none transition focus:border-amber-200/50 focus:bg-white/[0.08]"
-                placeholder="Search ticket, guest, table, dish"
-                value={query}
-                onChange={(event) => setQuery(event.target.value)}
-              />
-            </div>
-
-            <div className="flex flex-wrap gap-2">
-              <select className="select-field" value={station} onChange={(event) => setStation(event.target.value as typeof station)}>
-                {stationOptions.map((option) => (
-                  <option key={option}>{option}</option>
-                ))}
-              </select>
-              <select className="select-field" value={priority} onChange={(event) => setPriority(event.target.value as typeof priority)}>
-                {priorityOptions.map((option) => (
-                  <option key={option}>{option}</option>
-                ))}
-              </select>
-              <button className="icon-button" type="button" aria-label="Create ticket" onClick={() => selectView("Intake")}>
-                <Plus size={18} />
-              </button>
-            </div>
+      <Welcome
+        enter={enter}
+        tour={() => {
+          enter();
+          setTour(0);
+        }}
+      />
+    );
+  if (!s)
+    return (
+      <main className="loading">
+        <ChefHat size={36} />
+        <p>Setting your table…</p>
+      </main>
+    );
+  const metrics = [
+    {
+      name: "On the pass",
+      value: active.length,
+      detail: "Tickets in this service",
+      icon: UtensilsCrossed,
+    },
+    {
+      name: "Ready to serve",
+      value: ready,
+      detail: "Waiting for a runner",
+      icon: CheckCheck,
+    },
+    {
+      name: "Needs attention",
+      value: overdue,
+      detail: "Past the promised time",
+      icon: Clock3,
+    },
+    {
+      name: "Completed",
+      value: complete.length,
+      detail:
+        average === null
+          ? "Your first plate awaits"
+          : `${average} min average completion`,
+      icon: CheckCircle2,
+    },
+  ];
+  return (
+    <div className="app-shell">
+      <a href="#workspace" className="skip-link">
+        Skip to workspace
+      </a>
+      <aside className={`sidebar ${menu ? "mobile-open" : ""}`}>
+        <a
+          href="#"
+          onClick={(e) => {
+            e.preventDefault();
+            setWelcome(true);
+          }}
+          className="brand"
+        >
+          <span className="brand-icon">
+            <ChefHat size={23} />
+          </span>
+          KitchenFlow
+        </a>
+        <div className="restaurant">
+          <span className="restaurant-mark">a.</span>
+          <div>
+            <strong>Atelier & Co.</strong>
+            <small>THE DEMO KITCHEN</small>
           </div>
-
-          <div className="grid gap-4 xl:grid-cols-4">
-            {statusOrder.map((status, index) => {
-              const columnOrders = filteredOrders.filter((order) => order.status === status);
-
-              return (
-                <div className="status-column animate-rise" key={status} style={{ animationDelay: `${index * 70}ms` }}>
-                  <div className="mb-4 flex items-center justify-between">
-                    <div>
-                      <p className="text-sm font-semibold">{status}</p>
-                      <p className="mt-1 text-xs text-white/40">{columnOrders.length} tickets</p>
+          <ChevronRight size={15} />
+        </div>
+        <p className="nav-label">WORKSPACE</p>
+        <nav aria-label="Main navigation">
+          {nav.map(({ name, icon: Icon }) => (
+            <button
+              key={name}
+              className={view === name ? "active" : ""}
+              onClick={() => go(name)}
+              aria-current={view === name ? "page" : undefined}
+            >
+              <Icon size={18} />
+              {name}
+              {name === "Live tickets" && <b>{active.length}</b>}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-bottom">
+          <div className="shift-note">
+            <span className="live-dot" /> Dinner service
+            <p>
+              A good evening
+              <br />
+              starts with a great team.
+            </p>
+            <button onClick={() => setTour(0)}>
+              Explore your workspace <ArrowUpRight size={14} />
+            </button>
+          </div>
+          <button className="sidebar-utility" onClick={() => setCommand(true)}>
+            <Command size={16} /> Quick actions <kbd>⌘ K</kbd>
+          </button>
+          <button className="profile" onClick={() => go("The brigade")}>
+            <span className="avatar">M</span>
+            <span>
+              <strong>Mateo Laurent</strong>
+              <small>Head chef · Demo</small>
+            </span>
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      </aside>
+      {menu && (
+        <button
+          className="menu-scrim"
+          aria-label="Close navigation"
+          onClick={() => setMenu(false)}
+        />
+      )}
+      <div className="app-main">
+        <header className="topbar">
+          <div className="breadcrumb">
+            <button
+              className="icon-button mobile-menu"
+              aria-label="Open navigation"
+              onClick={() => setMenu(!menu)}
+            >
+              <Menu size={20} />
+            </button>
+            <span>Workspace</span>
+            <ChevronRight size={13} />
+            <strong>{view}</strong>
+          </div>
+          <div className="topbar-actions">
+            <span className="saved">
+              <span className="live-dot" />
+              {saveError ? "Save needs attention" : "Local demo workspace"}
+            </span>
+            <button
+              className="icon-button"
+              aria-label="Open quick actions"
+              onClick={() => setCommand(true)}
+            >
+              <Search size={18} />
+            </button>
+            <span className="topbar-avatar">M</span>
+          </div>
+        </header>
+        <main id="workspace" className="workspace">
+          <div className="page-heading">
+            <div>
+              <p className="eyebrow">
+                ATELIER & CO. <span className="divider">/</span> DINNER SERVICE
+              </p>
+              <h1>
+                {view === "Overview" ? (
+                  <>
+                    Good evening, <em>Chef.</em>
+                  </>
+                ) : view === "Live tickets" ? (
+                  <>
+                    Every ticket. <em>In flow.</em>
+                  </>
+                ) : view === "Mise en place" ? (
+                  <>
+                    Before the <em>first plate.</em>
+                  </>
+                ) : view === "Pantry" ? (
+                  <>
+                    A well-stocked <em>kitchen.</em>
+                  </>
+                ) : view === "The brigade" ? (
+                  <>
+                    One kitchen. <em>One team.</em>
+                  </>
+                ) : (
+                  <>
+                    The story of <em>service.</em>
+                  </>
+                )}
+              </h1>
+              <p className="subheading">
+                {view === "Overview"
+                  ? "Your kitchen at a glance. Let’s make tonight exceptional."
+                  : view === "Live tickets"
+                    ? "From first fire to final flourish. Keep every course moving."
+                    : view === "Mise en place"
+                      ? "Small preparations. A smoother service."
+                      : view === "Pantry"
+                        ? "Stay ahead of the ingredients your stations depend on."
+                        : view === "The brigade"
+                          ? "Give every station the room to do its best work."
+                          : "Understand the pace. Find the moments that matter."}
+              </p>
+            </div>
+            <button className="primary" onClick={() => setShowForm(true)}>
+              <Plus size={17} /> New ticket
+            </button>
+          </div>
+          {saveError && (
+            <div className="error-banner" role="alert">
+              {saveError}
+              <button onClick={exportData}>Export backup</button>
+            </div>
+          )}
+          {view === "Overview" && (
+            <>
+              <section className="service-banner">
+                <div>
+                  <p className="eyebrow">
+                    <span className="live-dot" /> THE PASS IS YOURS
+                  </p>
+                  <h2>
+                    Find your rhythm.
+                    <br />
+                    <em>We’ll keep the flow.</em>
+                  </h2>
+                  <p>
+                    {active.length} tickets on the pass. {ready} ready for their
+                    moment.
+                  </p>
+                  <button
+                    className="light-button"
+                    onClick={() => go("Live tickets")}
+                  >
+                    Open service board <ArrowRight size={16} />
+                  </button>
+                </div>
+                <div className="banner-art">
+                  <div className="plate">
+                    <div className="plate-inner">
+                      <Leaf size={56} strokeWidth={1} />
+                      <span>CRAFTED WITH CARE</span>
                     </div>
-                    <span className={`status-badge ${statusStyles[status]}`}>{status}</span>
                   </div>
-
-                  <div className="space-y-3">
-                    {columnOrders.map((order) => (
-                      <button
-                        className={`ticket-card ${activeOrder?.id === order.id ? "ticket-card-active" : ""}`}
-                        key={order.id}
-                        type="button"
-                        onClick={() => setActiveOrderId(order.id)}
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div>
-                            <p className="font-semibold text-white">{order.table}</p>
-                            <p className="mt-1 text-xs text-white/45">
-                              {order.id} - {order.guest}
-                            </p>
-                          </div>
-                          <span className={`priority-pill ${priorityStyles[order.priority]}`}>{order.priority}</span>
-                        </div>
-
-                        <div className="mt-4 space-y-2">
-                          {order.items.slice(0, 2).map((item) => (
-                            <div className="flex items-center justify-between gap-3 text-sm" key={`${order.id}-${item.name}`}>
-                              <span className="text-white/76">{item.name}</span>
-                              <span className="rounded-full bg-white/8 px-2 py-1 text-xs text-white/55">x{item.qty}</span>
-                            </div>
-                          ))}
-                        </div>
-
-                        <div className="mt-4 flex items-center justify-between text-xs text-white/45">
-                          <span className="inline-flex items-center gap-1.5">
-                            <Clock3 size={13} />
-                            {order.held ? "Held" : `${order.elapsed} mins`}
+                  <span className="orbit orbit-one" />
+                  <span className="orbit orbit-two" />
+                  <span className="banner-caption">
+                    THE BEAUTY IS IN THE DETAILS.
+                  </span>
+                </div>
+              </section>
+              <section className="metrics" aria-label="Service summary">
+                {metrics.map(({ name, value, detail, icon: Icon }) => (
+                  <div className="metric" key={name}>
+                    <span>
+                      {name}
+                      <Icon size={17} />
+                    </span>
+                    <strong>{String(value).padStart(2, "0")}</strong>
+                    <small>{detail}</small>
+                  </div>
+                ))}
+              </section>
+              <div className="overview-grid">
+                <section className="surface">
+                  <div className="section-heading">
+                    <div>
+                      <h2>
+                        At the pass{" "}
+                        <span className="count">{active.length}</span>
+                      </h2>
+                      <p>A little attention goes a long way.</p>
+                    </div>
+                    <button
+                      className="text-button"
+                      onClick={() => go("Live tickets")}
+                    >
+                      View board <ArrowUpRight size={15} />
+                    </button>
+                  </div>
+                  <div className="ticket-table">
+                    <div className="table-head">
+                      <span>TICKET / TABLE</span>
+                      <span>THE ORDER</span>
+                      <span>STATION</span>
+                      <span>STATUS</span>
+                      <span>AGE</span>
+                    </div>
+                    {[...active]
+                      .sort((a, b) => a.due - b.due)
+                      .slice(0, 5)
+                      .map((t) => (
+                        <button
+                          className="ticket-row"
+                          key={t.id}
+                          onClick={() => setSelected(t.id)}
+                        >
+                          <span>
+                            <strong>Table {t.table}</strong>
+                            <small>{t.id}</small>
                           </span>
-                          <span>{order.station}</span>
+                          <span>
+                            <strong>{t.items.split(" · ")[0]}</strong>
+                            <small>
+                              {t.guest}
+                              {t.allergy ? " · Allergy noted" : ""}
+                            </small>
+                          </span>
+                          <span>{t.station}</span>
+                          <span className={`badge ${t.stage.toLowerCase()}`}>
+                            {t.held ? "On hold" : t.stage}
+                          </span>
+                          <span className={t.due < now ? "late" : ""}>
+                            {age(t, now)}m
+                          </span>
+                        </button>
+                      ))}
+                    {!active.length && (
+                      <Empty
+                        title="A beautifully clear pass."
+                        text="Open a new ticket to begin the next course."
+                      />
+                    )}
+                  </div>
+                </section>
+                <section className="surface station-panel">
+                  <div className="section-heading">
+                    <div>
+                      <h2>Station pulse</h2>
+                      <p>A brigade, in balance.</p>
+                    </div>
+                    <span className="live-dot" />
+                  </div>
+                  {team.map((m, i) => {
+                    const count = active.filter(
+                      (t) => t.station === m.station,
+                    ).length;
+                    return (
+                      <button
+                        className="station-row"
+                        key={m.name}
+                        onClick={() => {
+                          go("Live tickets");
+                          setStation(m.station);
+                        }}
+                      >
+                        <span className={`avatar tone-${i}`}>{m.initial}</span>
+                        <div>
+                          <strong>
+                            {m.station}
+                            <span>
+                              {s.paused.includes(m.station as Station)
+                                ? "Paused"
+                                : `${count} tickets`}
+                            </span>
+                          </strong>
+                          <div className="load-track">
+                            <span
+                              style={{
+                                transform: `scaleX(${Math.min(count / 6, 1)})`,
+                              }}
+                            />
+                          </div>
+                          <small>
+                            {m.name} ·{" "}
+                            {s.paused.includes(m.station as Station)
+                              ? "New tickets paused"
+                              : count > 3
+                                ? "Busy station"
+                                : "Taking it in stride"}
+                          </small>
                         </div>
                       </button>
-                    ))}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="grid gap-5 xl:grid-cols-[1.1fr_0.9fr]">
-            {renderStationPulse()}
-            {renderServiceIntelligence()}
-          </div>
-        </section>
-
-        <aside className="space-y-5">
-          {activeOrder ? renderOrderDetail(activeOrder) : renderEmptyDetail()}
-          {renderServiceLog()}
-        </aside>
-      </div>
-    );
-  }
-
-  function renderIntakeView() {
-    return (
-      <div className="module-shell">
-        <section className="panel animate-rise">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-semibold">Order intake</p>
-              <p className="mt-1 text-sm text-white/45">Create a new live ticket and send it straight to the right station.</p>
-            </div>
-            <span className="pill pill-warm">
-              <PackagePlus size={14} />
-              POS simulation
-            </span>
-          </div>
-
-          <form className="mt-6 grid gap-4 md:grid-cols-2" onSubmit={createOrder}>
-            <label className="form-field">
-              <span>Table or channel</span>
-              <input value={intakeDraft.table} onChange={(event) => setIntakeDraft({ ...intakeDraft, table: event.target.value })} />
-            </label>
-            <label className="form-field">
-              <span>Guest</span>
-              <input value={intakeDraft.guest} onChange={(event) => setIntakeDraft({ ...intakeDraft, guest: event.target.value })} />
-            </label>
-            <label className="form-field md:col-span-2">
-              <span>Main item</span>
-              <input value={intakeDraft.item} onChange={(event) => setIntakeDraft({ ...intakeDraft, item: event.target.value })} />
-            </label>
-            <label className="form-field">
-              <span>Station</span>
-              <select value={intakeDraft.station} onChange={(event) => setIntakeDraft({ ...intakeDraft, station: event.target.value as StationName })}>
-                {stationOptions.slice(1).map((option) => (
-                  <option key={option}>{option}</option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field">
-              <span>Priority</span>
-              <select value={intakeDraft.priority} onChange={(event) => setIntakeDraft({ ...intakeDraft, priority: event.target.value as Priority })}>
-                {priorityOptions.slice(1).map((option) => (
-                  <option key={option}>{option}</option>
-                ))}
-              </select>
-            </label>
-            <label className="form-field md:col-span-2">
-              <span>Kitchen note</span>
-              <input value={intakeDraft.notes} onChange={(event) => setIntakeDraft({ ...intakeDraft, notes: event.target.value })} />
-            </label>
-            <button className="primary-button md:col-span-2" type="submit">
-              Open live ticket
-              <ArrowRight size={17} />
-            </button>
-          </form>
-        </section>
-
-        <section className="panel animate-rise">
-          <p className="text-sm font-semibold">Recent ticket actions</p>
-          <div className="mt-5 space-y-3">
-            {orders.slice(0, 5).map((order) => (
-              <button className="timeline-row" key={order.id} type="button" onClick={() => { setActiveOrderId(order.id); selectView("Command"); }}>
-                <span className={`status-badge ${statusStyles[order.status]}`}>{order.status}</span>
-                <div>
-                  <p className="text-sm font-medium">{order.table} - {order.items[0].name}</p>
-                  <p className="mt-1 text-xs text-white/42">{order.station} with {order.chef}</p>
-                </div>
-                <ArrowRight className="ml-auto text-white/35" size={16} />
-              </button>
-            ))}
-          </div>
-        </section>
-      </div>
-    );
-  }
-
-  function renderPrepView() {
-    return (
-      <div className="module-shell">
-        <section className="panel animate-rise">
-          <div className="flex items-center justify-between gap-4">
-            <div>
-              <p className="text-sm font-semibold">Prep planner</p>
-              <p className="mt-1 text-sm text-white/45">Small operational tasks that keep service from drifting.</p>
-            </div>
-            <span className="text-sm text-emerald-200">{prepTasks.filter((task) => task.done).length}/{prepTasks.length} done</span>
-          </div>
-
-          <div className="mt-5 space-y-3">
-            {prepTasks.map((task) => (
-              <button className={`timeline-row ${task.done ? "timeline-row-done" : ""}`} key={task.id} type="button" onClick={() => togglePrep(task.id)}>
-                <span className="icon-button h-10 min-w-10">{task.done ? <CheckCircle2 size={17} /> : <TimerReset size={17} />}</span>
-                <div>
-                  <p className="text-sm font-medium">{task.title}</p>
-                  <p className="mt-1 text-xs text-white/42">{task.station} - {task.detail}</p>
-                </div>
-                <span className="ml-auto text-xs text-white/48">{task.eta}</span>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        <section className="panel animate-rise">
-          <p className="text-sm font-semibold">Course pacing</p>
-          <div className="mt-5 grid gap-3 sm:grid-cols-2">
-            {["Starters", "Mains", "Dessert", "Pickup"].map((course, index) => (
-              <div className="station-card" key={course}>
-                <div className="flex items-center justify-between">
-                  <p className="font-medium">{course}</p>
-                  <span className="text-xs text-white/48">{index + 2} active</span>
-                </div>
-                <div className="mt-5 h-2 rounded-full bg-white/10">
-                  <div className="h-full rounded-full bg-gradient-to-r from-amber-200 to-cyan-200" style={{ width: `${76 - index * 13}%` }} />
-                </div>
-                <p className="mt-3 text-xs text-white/45">{index === 0 ? "Ready to send" : "Pacing inside target"}</p>
+                    );
+                  })}
+                  <p className="panel-footnote">
+                    Load against a demo capacity of 6 tickets.
+                  </p>
+                </section>
               </div>
-            ))}
-          </div>
-        </section>
-      </div>
-    );
-  }
-
-  function renderInventoryView() {
-    return (
-      <div className="module-shell">
-        <section className="panel animate-rise">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-semibold">Inventory control</p>
-              <p className="mt-1 text-sm text-white/45">Track station-critical ingredients and simulate restock actions.</p>
-            </div>
-            <span className="pill pill-warm">
-              <AlertTriangle size={14} />
-              {lowStockCount} below par
-            </span>
-          </div>
-
-          <div className="mt-5 space-y-3">
-            {inventory.map((item) => {
-              const percent = Math.min(100, Math.round((item.qty / item.par) * 100));
-              const low = item.qty < item.par;
-              return (
-                <div className="inventory-row" key={item.name}>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-medium">{item.name}</p>
-                      <span className={`priority-pill ${low ? priorityStyles.Rush : priorityStyles.Normal}`}>{low ? "Low" : "Healthy"}</span>
-                    </div>
-                    <p className="mt-1 text-xs text-white/42">{item.station} - {item.supplier}</p>
-                    <div className="progress-rail mt-4">
-                      <span style={{ width: `${percent}%` }} />
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-sm font-semibold">{item.qty}/{item.par} {item.unit}</p>
-                    <button className="ghost-button mt-3" type="button" onClick={() => restockItem(item.name)}>
-                      Restock
+              <div className="bottom-grid">
+                <section className="surface prep-preview">
+                  <div>
+                    <span className="icon-tile">
+                      <ClipboardList size={22} />
+                    </span>
+                    <h2>
+                      A little prep.
+                      <br />A better evening.
+                    </h2>
+                    <p>
+                      {s.prep.length} of {prepTasks.length} prep tasks complete.
+                    </p>
+                    <button
+                      className="text-button"
+                      onClick={() => go("Mise en place")}
+                    >
+                      Finish the mise en place <ArrowRight size={16} />
                     </button>
                   </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-
-        {renderServiceLog()}
-      </div>
-    );
-  }
-
-  function renderInsightsView() {
-    const completionTarget = Math.min(100, Math.round((completedOrders / 32) * 100));
-
-    return (
-      <div className="module-shell">
-        <section className="panel animate-rise">
-          <p className="text-sm font-semibold">Service analytics</p>
-          <div className="mt-5 grid gap-3 sm:grid-cols-3">
-            {[
-              { label: "Completed", value: completedOrders, icon: CheckCircle2 },
-              { label: "Held", value: heldCount, icon: Minus },
-              { label: "Avg time", value: `${averageTime}m`, icon: Clock3 },
-            ].map((item) => {
-              const Icon = item.icon;
-              return (
-                <div className="metric-tile" key={item.label}>
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs uppercase tracking-[0.18em] text-white/40">{item.label}</span>
-                    <Icon className="text-cyan-200" size={17} />
+                  <div
+                    className="progress-ring"
+                    style={{
+                      background: `conic-gradient(var(--olive) ${(s.prep.length / prepTasks.length) * 100}%, #e9e8df 0)`,
+                    }}
+                  >
+                    <span>
+                      {Math.round((s.prep.length / prepTasks.length) * 100)}
+                      <small>% READY</small>
+                    </span>
                   </div>
-                  <p className="mt-4 text-3xl font-semibold">{item.value}</p>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mt-6 rounded-3xl border border-white/10 bg-black/24 p-5">
-            <div className="flex items-center justify-between">
-              <p className="text-sm font-medium">Dinner service target</p>
-              <span className="text-sm text-emerald-200">{completionTarget}%</span>
-            </div>
-            <div className="progress-rail mt-4">
-              <span style={{ width: `${completionTarget}%` }} />
-            </div>
-          </div>
-        </section>
-
-        {renderServiceIntelligence()}
-      </div>
-    );
-  }
-
-  function renderCrewView() {
-    return (
-      <div className="module-shell">
-        <section className="panel animate-rise">
-          <p className="text-sm font-semibold">Station controls</p>
-          <div className="mt-5 grid gap-3 md:grid-cols-2">
-            {stations.map((item) => (
-              <div className="station-card" key={item.name}>
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="font-medium">{item.name}</p>
-                    <p className="mt-1 text-xs text-white/45">{item.chef} on lead</p>
+                </section>
+                <section className="surface">
+                  <div className="section-heading">
+                    <div>
+                      <h2>Service notes</h2>
+                      <p>The latest from your kitchen.</p>
+                    </div>
+                    <History size={18} />
                   </div>
-                  <button className={`toggle-switch ${item.open ? "toggle-switch-on" : ""}`} type="button" onClick={() => toggleStation(item.name)}>
-                    <span />
+                  <Events events={s.events.slice(0, 3)} />
+                </section>
+              </div>
+            </>
+          )}
+          {view === "Live tickets" && (
+            <>
+              <div className="board-toolbar">
+                <div className="segmented">
+                  <button
+                    className={!history ? "selected" : ""}
+                    onClick={() => setHistory(false)}
+                  >
+                    Live board <b>{active.length}</b>
+                  </button>
+                  <button
+                    className={history ? "selected" : ""}
+                    onClick={() => setHistory(true)}
+                  >
+                    Completed <b>{complete.length}</b>
                   </button>
                 </div>
-                <div className="mt-5 h-2 overflow-hidden rounded-full bg-white/10">
-                  <div className={`h-full rounded-full bg-gradient-to-r ${item.accent}`} style={{ width: `${item.open ? item.load : 18}%` }} />
-                </div>
-                <p className="mt-3 text-xs text-white/45">{item.open ? `${item.load}% station load` : "Temporarily offline"}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section className="panel animate-rise">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-semibold">Chef board</p>
-              <p className="mt-1 text-sm text-white/45">Crew readiness and live ownership.</p>
-            </div>
-            <UsersRound className="text-cyan-200" size={18} />
-          </div>
-
-          <div className="mt-5 space-y-3">
-            {crew.map((member) => (
-              <div className="crew-row" key={member.name}>
-                <div className="flex items-center gap-3">
-                  <div className="avatar">{member.name.slice(0, 1)}</div>
-                  <div>
-                    <p className="text-sm font-medium">{member.name}</p>
-                    <p className="text-xs text-white/42">{member.role}</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <p className="text-xs text-white/50">{member.state}</p>
-                  <p className="mt-1 text-sm font-semibold text-emerald-200">{member.score}%</p>
+                <div className="filters">
+                  <label className="search-field">
+                    <Search size={16} />
+                    <input
+                      aria-label="Search tickets"
+                      placeholder="Search tickets, dishes…"
+                      value={query}
+                      onChange={(e) => setQuery(e.target.value)}
+                    />
+                  </label>
+                  <select
+                    aria-label="Filter by station"
+                    value={station}
+                    onChange={(e) => setStation(e.target.value)}
+                  >
+                    <option>All stations</option>
+                    {stations.map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
                 </div>
               </div>
-            ))}
-          </div>
-        </section>
-      </div>
-    );
-  }
-
-  function renderOrderDetail(order: KitchenOrder) {
-    return (
-      <section className="detail-panel animate-rise">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <span className={`status-badge ${statusStyles[order.status]}`}>{order.held ? "Held" : order.status}</span>
-            <h2 className="mt-4 text-2xl font-semibold tracking-tight">{order.table}</h2>
-            <p className="mt-1 text-sm text-white/45">
-              {order.id} - {order.guest}
-            </p>
-          </div>
-          <button className="icon-button" type="button" aria-label="Change priority" onClick={() => cyclePriority(order.id)}>
-            <MoreHorizontal size={18} />
-          </button>
-        </div>
-
-        <div className="mt-6 grid grid-cols-2 gap-3">
-          <div className="mini-card">
-            <CalendarClock size={16} />
-            <span>{order.promised}</span>
-          </div>
-          <div className="mini-card">
-            <TimerReset size={16} />
-            <span>{order.elapsed} mins</span>
-          </div>
-          <div className="mini-card">
-            <ChefHat size={16} />
-            <span>{order.chef}</span>
-          </div>
-          <div className="mini-card">
-            <Truck size={16} />
-            <span>{order.channel}</span>
-          </div>
-        </div>
-
-        <div className="mt-6 rounded-3xl border border-white/10 bg-black/24 p-4">
-          <p className="text-xs uppercase tracking-[0.18em] text-white/35">Ticket items</p>
-          <div className="mt-4 space-y-3">
-            {order.items.map((item) => (
-              <div className="flex items-start justify-between gap-3" key={`${order.id}-${item.name}`}>
-                <div>
-                  <p className="text-sm font-medium text-white">{item.name}</p>
-                  {item.modifier ? <p className="mt-1 text-xs text-amber-100/70">{item.modifier}</p> : null}
+              {history ? (
+                <section className="completed-grid">
+                  {filtered.map((t) => (
+                    <TicketCard
+                      key={t.id}
+                      ticket={t}
+                      now={now}
+                      open={() => setSelected(t.id)}
+                    />
+                  ))}
+                  {!filtered.length && (
+                    <Empty
+                      title="Nothing here just yet."
+                      text="Completed tickets appear here, ready to review or recall."
+                    />
+                  )}
+                </section>
+              ) : (
+                <div className="kanban">
+                  {stages.map((stage, i) => (
+                    <section className={`lane lane-${i}`} key={stage}>
+                      <header>
+                        <span className="stage-dot" />
+                        <h2>{stage}</h2>
+                        <b>
+                          {filtered.filter((t) => t.stage === stage).length}
+                        </b>
+                      </header>
+                      <div className="lane-description">
+                        {
+                          [
+                            "The next great plate starts here",
+                            "A little heat. A lot of craft.",
+                            "Every detail, in its place",
+                            "Their moment has arrived",
+                          ][i]
+                        }
+                      </div>
+                      {filtered
+                        .filter((t) => t.stage === stage)
+                        .map((t) => (
+                          <TicketCard
+                            key={t.id}
+                            ticket={t}
+                            now={now}
+                            open={() => setSelected(t.id)}
+                          />
+                        ))}
+                      {!filtered.some((t) => t.stage === stage) && (
+                        <div className="lane-empty">
+                          <Check size={22} />
+                          <span>
+                            {query ? "No matching tickets" : "All clear here"}
+                          </span>
+                        </div>
+                      )}
+                    </section>
+                  ))}
                 </div>
-                <span className="rounded-full bg-white/8 px-2.5 py-1 text-xs text-white/60">x{item.qty}</span>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="mt-4 space-y-3">
-          {order.allergy ? (
-            <div className="alert-strip">
-              <AlertTriangle size={16} />
-              Allergy: {order.allergy}
-            </div>
-          ) : null}
-          <div className="note-strip">
-            <PanelRightOpen size={16} />
-            {order.notes}
-          </div>
-        </div>
-
-        <div className="mt-6 grid grid-cols-[1fr_auto] gap-3">
-          {order.status === "Ready" ? (
-            <button className="primary-button" type="button" onClick={() => completeOrder(order.id)}>
-              Complete order
-              <CheckCircle2 size={17} />
-            </button>
-          ) : (
-            <button className="primary-button" type="button" onClick={() => advanceOrder(order.id)}>
-              Advance ticket
-              <CheckCircle2 size={17} />
-            </button>
+              )}
+            </>
           )}
-          <button className="icon-button h-12 w-12" type="button" aria-label="Hold active ticket" onClick={() => toggleHold(order.id)}>
-            <Minus size={18} />
-          </button>
-        </div>
-      </section>
-    );
-  }
-
-  function renderEmptyDetail() {
-    return (
-      <section className="detail-panel animate-rise">
-        <ShieldCheck className="text-emerald-200" size={26} />
-        <h2 className="mt-5 text-2xl font-semibold">The pass is clear.</h2>
-        <p className="mt-3 text-sm leading-6 text-white/50">Open a new ticket from Intake to keep testing the workflow.</p>
-        <button className="primary-button mt-6" type="button" onClick={() => selectView("Intake")}>
-          Create ticket
-          <Plus size={17} />
+          {view === "Mise en place" && (
+            <div className="split-layout">
+              <section className="surface">
+                <div className="section-heading">
+                  <div>
+                    <h2>Tonight’s preparation</h2>
+                    <p>
+                      {s.prep.length} of {prepTasks.length} complete
+                    </p>
+                  </div>
+                  <ClipboardList size={20} />
+                </div>
+                {prepTasks.map((t) => (
+                  <button
+                    className={`prep-task ${s.prep.includes(t.id) ? "done" : ""}`}
+                    key={t.id}
+                    onClick={() => mutate((x) => togglePrep(x, t.id))}
+                    aria-pressed={s.prep.includes(t.id)}
+                  >
+                    <span className="checkbox">
+                      {s.prep.includes(t.id) && <Check size={16} />}
+                    </span>
+                    <div>
+                      <span className="eyebrow">{t.station}</span>
+                      <h3>{t.title}</h3>
+                      <p>{t.detail}</p>
+                    </div>
+                    <ChevronRight size={17} />
+                  </button>
+                ))}
+              </section>
+              <section className="editorial-card">
+                <Leaf size={36} strokeWidth={1} />
+                <p className="eyebrow">MISE EN PLACE</p>
+                <h2>
+                  Everything
+                  <br />
+                  in its place.
+                </h2>
+                <p>
+                  When the preparation is thoughtful, service feels effortless.
+                  Give the small things their moment.
+                </p>
+                <span className="signature">The KitchenFlow philosophy</span>
+              </section>
+            </div>
+          )}
+          {view === "Pantry" && (
+            <>
+              <div className="inline-note">
+                <Package size={19} />
+                <p>
+                  <strong>
+                    {
+                      supplies.filter((x) => (s.stock[x.name] ?? 0) < x.par)
+                        .length
+                    }{" "}
+                    ingredients below par.
+                  </strong>{" "}
+                  Receive stock to keep tonight’s menu moving. Demo quantities;
+                  no automatic recipe deductions.
+                </p>
+              </div>
+              <div className="pantry-grid">
+                {supplies.map((item, i) => {
+                  const qty = s.stock[item.name] ?? 0;
+                  return (
+                    <section className="surface ingredient" key={item.name}>
+                      <div className={`ingredient-art ingredient-${i}`}>
+                        <span>{["🥩", "🍄", "🧀", "🍫"][i]}</span>
+                        <span className="ingredient-number">0{i + 1}</span>
+                      </div>
+                      <div className="ingredient-body">
+                        <p className="eyebrow">{item.station}</p>
+                        <h2>{item.name}</h2>
+                        <div className="stock-count">
+                          <strong>{qty}</strong>
+                          <span>
+                            / {item.par} {item.unit} par
+                          </span>
+                          <span
+                            className={`badge ${qty < item.par ? "queued" : "ready"}`}
+                          >
+                            {qty < item.par ? "Below par" : "Stocked"}
+                          </span>
+                        </div>
+                        <div className="load-track">
+                          <span
+                            style={{
+                              transform: `scaleX(${Math.min(qty / item.par, 1)})`,
+                            }}
+                          />
+                        </div>
+                        <button
+                          className="secondary"
+                          onClick={() => mutate((x) => restock(x, item.name))}
+                        >
+                          <Plus size={16} /> Receive 5 {item.unit}
+                        </button>
+                      </div>
+                    </section>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          {view === "The brigade" && (
+            <>
+              <div className="crew-intro">
+                <div>
+                  <p className="eyebrow">THE PEOPLE BEHIND THE PLATE</p>
+                  <h2>
+                    Different crafts.
+                    <br />
+                    <em>A shared rhythm.</em>
+                  </h2>
+                  <p>
+                    Pause new intake when a station needs a moment.
+                    <br />
+                    Existing tickets stay visible and can still be completed.
+                  </p>
+                </div>
+                <ChefHat size={140} strokeWidth={0.6} />
+              </div>
+              <div className="crew-grid">
+                {team.map((m, i) => {
+                  const paused = s.paused.includes(m.station as Station);
+                  return (
+                    <section className="surface crew-card" key={m.name}>
+                      <span className={`crew-avatar tone-${i}`}>
+                        {m.initial}
+                      </span>
+                      <span className="eyebrow">{m.role}</span>
+                      <h2>{m.name}</h2>
+                      <p>
+                        {active.filter((t) => t.station === m.station).length}{" "}
+                        active tickets · {m.station}
+                      </p>
+                      <button
+                        className={`station-toggle ${paused ? "paused" : ""}`}
+                        onClick={() =>
+                          mutate((x) => toggleStation(x, m.station as Station))
+                        }
+                        aria-pressed={!paused}
+                      >
+                        {paused ? (
+                          <Pause size={15} />
+                        ) : (
+                          <span className="live-dot" />
+                        )}
+                        {paused
+                          ? "Paused · Resume station"
+                          : "Accepting tickets · Pause"}
+                      </button>
+                    </section>
+                  );
+                })}
+              </div>
+            </>
+          )}
+          {view === "Service insights" && (
+            <>
+              <section className="metrics">
+                <Metric
+                  title="Completed this service"
+                  value={complete.length}
+                  detail="Excludes recalled tickets"
+                />
+                <Metric
+                  title="Average completion"
+                  value={average === null ? "—" : `${average} min`}
+                  detail="Creation to completion"
+                />
+                <Metric
+                  title="Due in 8 minutes"
+                  value={
+                    active.filter((t) => t.due >= now && t.due <= now + 480000)
+                      .length
+                  }
+                  detail="Based on promise timestamps"
+                />
+                <Metric
+                  title="Allergy notes"
+                  value={active.filter((t) => t.allergy).length}
+                  detail="Require kitchen attention"
+                />
+              </section>
+              <div className="split-layout">
+                <section className="surface">
+                  <div className="section-heading">
+                    <div>
+                      <h2>Work across the brigade</h2>
+                      <p>Current open tickets, grouped by station.</p>
+                    </div>
+                    <BarChart3 size={20} />
+                  </div>
+                  <div className="chart">
+                    {stations.map((st) => {
+                      const n = active.filter((t) => t.station === st).length;
+                      return (
+                        <div key={st}>
+                          <span>{st}</span>
+                          <div>
+                            <i
+                              style={{
+                                width: `${(n / Math.max(1, active.length)) * 100}%`,
+                              }}
+                            />
+                          </div>
+                          <strong>{n}</strong>
+                        </div>
+                      );
+                    })}
+                  </div>
+                  <div className="insight-note">
+                    <Leaf size={22} />
+                    <p>
+                      {overdue
+                        ? `${overdue} tickets are past their promise time. Review the pass before starting the next wave.`
+                        : "No tickets are past their promise time. Keep checking the pass as service progresses."}
+                    </p>
+                  </div>
+                  <button className="secondary" onClick={exportData}>
+                    <Download size={16} /> Export service data
+                  </button>
+                </section>
+                <section className="surface">
+                  <div className="section-heading">
+                    <div>
+                      <h2>Service journal</h2>
+                      <p>Recorded actions in this demo workspace.</p>
+                    </div>
+                    <History size={20} />
+                  </div>
+                  <Events events={s.events} />
+                </section>
+              </div>
+            </>
+          )}
+          <footer className="workspace-footer">
+            <span>
+              <ChefHat size={15} /> Crafted for a calmer kitchen.
+            </span>
+            <span>
+              Demo · Data stays in this browser{" "}
+              <button onClick={() => setReset(true)}>Reset demo</button>
+            </span>
+          </footer>
+        </main>
+      </div>
+      <dialog
+        ref={detailRef}
+        className="ticket-drawer"
+        onCancel={() => setSelected(null)}
+        aria-label="Ticket details"
+      >
+        {picked && (
+          <>
+            <div className="drawer-top">
+              <span className="eyebrow">AT THE PASS · {picked.id}</span>
+              <button
+                className="icon-button"
+                aria-label="Close ticket details"
+                onClick={() => setSelected(null)}
+              >
+                <X size={21} />
+              </button>
+            </div>
+            <span className={`badge ${picked.stage.toLowerCase()}`}>
+              {picked.held ? "On hold" : picked.stage}
+            </span>
+            <h2>
+              Table <em>{picked.table}</em>
+            </h2>
+            <p className="guest">
+              {picked.guest || "Guest"} · {picked.station}
+            </p>
+            <div className="drawer-stats">
+              <div>
+                <Clock3 size={17} />
+                <strong>{age(picked, now)} min</strong>
+                <small>Since opened</small>
+              </div>
+              <div>
+                <Flame size={17} />
+                <strong>{clock(picked.due)}</strong>
+                <small>Promised by</small>
+              </div>
+            </div>
+            <div className="order-dishes">
+              <p className="eyebrow">ON THE MENU</p>
+              {picked.items.split(" · ").map((item, i) => (
+                <div key={i}>
+                  <span>{picked.quantity}×</span>
+                  <strong>{item}</strong>
+                  <Check size={16} />
+                </div>
+              ))}
+            </div>
+            {picked.allergy && (
+              <div className="allergy">
+                <AlertTriangle size={20} />
+                <div>
+                  <strong>Allergy: {picked.allergy}</strong>
+                  <p>Confirm ingredients and preparation with the team.</p>
+                </div>
+              </div>
+            )}
+            {picked.note && <blockquote>{picked.note}</blockquote>}
+            <button
+              className="priority-control"
+              onClick={() =>
+                mutate((x) => changeTicket(x, picked.id, "priority"))
+              }
+            >
+              Priority{" "}
+              <strong>
+                {picked.priority} <RotateCcw size={13} />
+              </strong>
+            </button>
+            <div className="drawer-actions">
+              {picked.stage === "Completed" ? (
+                <button
+                  className="primary"
+                  onClick={() =>
+                    mutate((x) => changeTicket(x, picked.id, "recall"))
+                  }
+                >
+                  <RotateCcw size={16} /> Recall to pass
+                </button>
+              ) : (
+                <>
+                  <button
+                    className="primary"
+                    disabled={picked.held}
+                    onClick={() =>
+                      mutate((x) => changeTicket(x, picked.id, "advance"))
+                    }
+                  >
+                    {picked.stage === "Ready"
+                      ? "Complete & serve"
+                      : `Move to ${stages[stages.indexOf(picked.stage) + 1]}`}
+                    <ArrowRight size={17} />
+                  </button>
+                  <button
+                    className="secondary"
+                    onClick={() =>
+                      mutate((x) => changeTicket(x, picked.id, "hold"))
+                    }
+                  >
+                    {picked.held ? <Play size={16} /> : <Pause size={16} />}{" "}
+                    {picked.held ? "Release hold" : "Hold ticket"}
+                  </button>
+                </>
+              )}
+              {picked.held && (
+                <p className="helper">
+                  Release the hold to continue this ticket.
+                </p>
+              )}
+            </div>
+          </>
+        )}
+      </dialog>
+      <dialog
+        ref={dialogRef}
+        className="modal"
+        onCancel={() => {
+          setShowForm(false);
+          setCommand(false);
+          setReset(false);
+        }}
+        aria-label={
+          showForm ? "Create ticket" : reset ? "Reset demo" : "Quick actions"
+        }
+      >
+        <button
+          className="modal-close icon-button"
+          aria-label="Close dialog"
+          onClick={() => {
+            setShowForm(false);
+            setCommand(false);
+            setReset(false);
+          }}
+        >
+          <X size={20} />
         </button>
-      </section>
-    );
-  }
-
-  function renderStationPulse() {
-    return (
-      <section className="panel animate-rise">
-        <div className="flex items-center justify-between gap-3">
-          <div>
-            <p className="text-sm font-semibold">Station pulse</p>
-            <p className="mt-1 text-sm text-white/45">Load, ownership, and pressure by station.</p>
-          </div>
-          <button className="ghost-button" type="button" onClick={() => selectView("Crew")}>
-            Balance crew
+        {showForm && (
+          <TicketForm
+            paused={s.paused}
+            submit={(draft) => {
+              const ok = mutate((x) => createTicket(x, draft));
+              if (ok) {
+                setShowForm(false);
+                go("Live tickets");
+                setStation("All stations");
+                setQuery("");
+              }
+              return ok;
+            }}
+          />
+        )}
+        {command && (
+          <>
+            <p className="eyebrow">YOUR KITCHEN, AT YOUR FINGERTIPS</p>
+            <h2>Where to, Chef?</h2>
+            <div className="command-list">
+              {nav.map(({ name, icon: Icon }) => (
+                <button
+                  key={name}
+                  onClick={() => {
+                    go(name);
+                    setCommand(false);
+                  }}
+                >
+                  <Icon size={18} />
+                  {name}
+                  <ArrowRight size={16} />
+                </button>
+              ))}
+              <button
+                onClick={() => {
+                  setCommand(false);
+                  setWelcome(true);
+                }}
+              >
+                <Home size={18} />
+                Return to welcome
+                <ArrowRight size={16} />
+              </button>
+            </div>
+          </>
+        )}
+        {reset && (
+          <>
+            <p className="eyebrow">START A FRESH SERVICE</p>
+            <h2>Reset this demo?</h2>
+            <p className="subheading">
+              This replaces your browser’s demo tickets, prep and stock with the
+              original sample data. Export a backup first if you want to keep
+              them.
+            </p>
+            <div className="modal-actions">
+              <button className="secondary" onClick={exportData}>
+                <Download size={16} /> Export backup
+              </button>
+              <button
+                className="primary"
+                onClick={() => {
+                  try {
+                    save(seed());
+                    setReset(false);
+                    setSelected(null);
+                    setToast("A fresh service is ready.");
+                  } catch {
+                    setSaveError("Reset could not be saved.");
+                  }
+                }}
+              >
+                Reset demo <RotateCcw size={16} />
+              </button>
+            </div>
+          </>
+        )}
+      </dialog>
+      {tour >= 0 && (
+        <div className="tour-card" role="region" aria-label="Guided tour">
+          <button
+            className="icon-button"
+            aria-label="Close guided tour"
+            onClick={() => setTour(-1)}
+          >
+            <X size={17} />
+          </button>
+          <p className="eyebrow">YOUR FIRST SERVICE · {tour + 1} / 4</p>
+          <h3>
+            {
+              [
+                "Welcome to your kitchen.",
+                "Every ticket has a journey.",
+                "Preparation is part of the craft.",
+                "See the story behind service.",
+              ][tour]
+            }
+          </h3>
+          <p>
+            {
+              [
+                "Your overview brings the pass, stations and preparation together. This is your calm before the rush.",
+                "Open a ticket to hold, advance or complete it. Allergy notes stay with the order. Changes are saved on this device.",
+                "Check off preparation as you go. The overview reflects your progress, so nothing gets lost between stations.",
+                "Track completed orders, review the journal and export your service. Now make this kitchen your own.",
+              ][tour]
+            }
+          </p>
+          <button
+            className="primary"
+            onClick={() => {
+              if (tour === 3) {
+                setTour(-1);
+                go("Overview");
+              } else {
+                const n = tour + 1;
+                setTour(n);
+                go(
+                  [
+                    "Overview",
+                    "Live tickets",
+                    "Mise en place",
+                    "Service insights",
+                  ][n],
+                );
+              }
+            }}
+          >
+            {tour === 3 ? "Start exploring" : "Next chapter"}
             <ArrowRight size={15} />
           </button>
         </div>
-
-        <div className="mt-5 grid gap-3 md:grid-cols-2">
-          {stations.map((item) => (
-            <div className="station-card" key={item.name}>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="font-medium">{item.name}</p>
-                  <p className="mt-1 text-xs text-white/45">{item.chef} on lead</p>
-                </div>
-                <span className="text-xs text-white/50">{item.open ? item.temp : "Offline"}</span>
-              </div>
-              <div className="mt-5 h-2 overflow-hidden rounded-full bg-white/10">
-                <div className={`h-full rounded-full bg-gradient-to-r ${item.accent}`} style={{ width: `${item.open ? item.load : 18}%` }} />
-              </div>
-              <p className="mt-3 text-xs text-white/45">{item.open ? `${item.load}% station load` : "Receiving paused"}</p>
-            </div>
-          ))}
+      )}
+      <div
+        className={`toast ${toast ? "visible" : ""}`}
+        role="status"
+        aria-live="polite"
+      >
+        <CheckCircle2 size={18} />
+        {toast}
+      </div>
+    </div>
+  );
+}
+function Metric({
+  title,
+  value,
+  detail,
+}: {
+  title: string;
+  value: string | number;
+  detail: string;
+}) {
+  return (
+    <div className="metric">
+      <span>
+        {title}
+        <BarChart3 size={17} />
+      </span>
+      <strong>{value}</strong>
+      <small>{detail}</small>
+    </div>
+  );
+}
+function Events({ events }: { events: Kitchen["events"] }) {
+  return (
+    <div className="event-list">
+      {events.map((e) => (
+        <div key={e.id}>
+          <span className="event-dot" />
+          <p>
+            {e.text}
+            <small>{clock(e.at)}</small>
+          </p>
         </div>
-      </section>
-    );
+      ))}
+    </div>
+  );
+}
+function Empty({ title, text }: { title: string; text: string }) {
+  return (
+    <div className="empty">
+      <Leaf size={30} />
+      <h3>{title}</h3>
+      <p>{text}</p>
+    </div>
+  );
+}
+function TicketCard({
+  ticket: t,
+  now,
+  open,
+}: {
+  ticket: Ticket;
+  now: number;
+  open: () => void;
+}) {
+  return (
+    <button className={`ticket-card ${t.held ? "held" : ""}`} onClick={open}>
+      <div className="ticket-card-top">
+        <span>{t.id}</span>
+        <span className={`priority ${t.priority.toLowerCase()}`}>
+          {t.held
+            ? "ON HOLD"
+            : t.priority === "Standard"
+              ? "DINE IN"
+              : t.priority}
+        </span>
+      </div>
+      <h3>
+        Table {t.table}
+        <ChevronRight size={17} />
+      </h3>
+      <p className="ticket-guest">{t.guest || "Guest"}</p>
+      <div className="card-dishes">
+        {t.items.split(" · ").map((x, i) => (
+          <p key={i}>
+            <span>{t.quantity}×</span>
+            {x}
+          </p>
+        ))}
+      </div>
+      {t.allergy && (
+        <div className="card-allergy">
+          <AlertTriangle size={13} /> {t.allergy} allergy
+        </div>
+      )}
+      <footer>
+        <span className={t.due < now ? "late" : ""}>
+          <Clock3 size={13} />
+          {age(t, now)} min
+        </span>
+        <span>{t.station}</span>
+      </footer>
+    </button>
+  );
+}
+function TicketForm({
+  paused,
+  submit,
+}: {
+  paused: Station[];
+  submit: (d: Draft) => boolean;
+}) {
+  const [error, setError] = useState("");
+  function handle(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget);
+    const d = {
+      table: String(f.get("table") ?? ""),
+      guest: String(f.get("guest") ?? ""),
+      items: String(f.get("items") ?? ""),
+      station: String(f.get("station")) as Station,
+      priority: String(f.get("priority")) as Draft["priority"],
+      quantity: Number(f.get("quantity")),
+      allergy: String(f.get("allergy") ?? ""),
+      note: String(f.get("note") ?? ""),
+    };
+    if (!d.table.trim() || !d.items.trim()) {
+      setError("Add a table or pickup reference and at least one dish.");
+      return;
+    }
+    if (!submit(d))
+      setError(
+        "The ticket was not saved. Check the notification and try again.",
+      );
   }
-
-  function renderServiceIntelligence() {
-    return (
-      <section className="panel animate-rise">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-semibold">Service intelligence</p>
-            <p className="mt-1 text-sm text-white/45">Tonight&apos;s pace and risk signals.</p>
-          </div>
-          <Sparkles className="text-amber-200" size={19} />
-        </div>
-
-        <div className="mt-5 space-y-4">
-          {[
-            { label: "Average ticket time", value: `${averageTime} mins`, tone: "text-emerald-200" },
-            { label: "Promised in next 8 mins", value: `${Math.min(5, orders.length)} tickets`, tone: "text-amber-200" },
-            { label: "Allergy-sensitive orders", value: `${orders.filter((order) => order.allergy).length} active`, tone: "text-rose-200" },
-          ].map((item) => (
-            <div className="intel-row" key={item.label}>
-              <span>{item.label}</span>
-              <strong className={item.tone}>{item.value}</strong>
-            </div>
-          ))}
-        </div>
-      </section>
-    );
-  }
-
-  function renderServiceLog() {
-    return (
-      <section className="panel animate-rise">
-        <div className="flex items-center justify-between">
-          <div>
-            <p className="text-sm font-semibold">Service log</p>
-            <p className="mt-1 text-sm text-white/45">Actions taken in this session.</p>
-          </div>
-          <Settings2 className="text-cyan-200" size={18} />
-        </div>
-
-        <div className="mt-5 space-y-3">
-          {serviceLog.map((message) => (
-            <div className="note-strip" key={message}>
-              <CheckCircle2 size={16} />
-              {message}
-            </div>
-          ))}
-        </div>
-      </section>
-    );
-  }
+  return (
+    <>
+      <p className="eyebrow">A NEW MOMENT AT THE PASS</p>
+      <h2>
+        Let’s make something <em>great.</em>
+      </h2>
+      <p className="subheading">
+        Add the details. We’ll find its place in the flow.
+      </p>
+      <form className="ticket-form" onSubmit={handle}>
+        <label>
+          Table / pickup reference
+          <input
+            name="table"
+            placeholder="e.g. 21 or Pickup 4"
+            required
+            maxLength={40}
+            autoFocus
+          />
+        </label>
+        <label>
+          Guest name <span>optional</span>
+          <input
+            name="guest"
+            placeholder="Who are we cooking for?"
+            maxLength={100}
+          />
+        </label>
+        <label className="full">
+          Dishes
+          <input
+            name="items"
+            placeholder="e.g. Roasted sea bass · Garden vegetables"
+            required
+            maxLength={240}
+          />
+        </label>
+        <label>
+          Station
+          <select
+            name="station"
+            defaultValue={stations.find((st) => !paused.includes(st)) ?? ""}
+          >
+            {stations.map((st) => (
+              <option key={st} disabled={paused.includes(st)}>
+                {st}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Quantity per dish
+          <input
+            name="quantity"
+            type="number"
+            min="1"
+            max="30"
+            defaultValue="1"
+            required
+          />
+        </label>
+        <label>
+          Priority
+          <select name="priority">
+            <option>Standard</option>
+            <option>Rush</option>
+            <option>VIP</option>
+          </select>
+        </label>
+        <label>
+          Allergy notes
+          <input name="allergy" placeholder="e.g. Tree nuts" maxLength={120} />
+        </label>
+        <label className="full">
+          Kitchen note <span>optional</span>
+          <textarea
+            name="note"
+            placeholder="The little details that matter…"
+            maxLength={500}
+          />
+        </label>
+        {error && (
+          <p className="form-error full" role="alert">
+            {error}
+          </p>
+        )}
+        <p className="helper full">
+          Demo promise time: 20 minutes from creation. New tickets start in
+          Queued.
+        </p>
+        <button className="primary full" type="submit">
+          Send to the kitchen <ArrowRight size={17} />
+        </button>
+      </form>
+    </>
+  );
 }

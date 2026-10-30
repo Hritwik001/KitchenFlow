@@ -13,9 +13,9 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "KitchenFlow | Premium Kitchen Order Management Dashboard",
+  title: "KitchenFlow Atelier | A kitchen in flow",
   description:
-    "A premium Next.js kitchen order management dashboard for live restaurant ticket workflow, station load, chef status, and service operations.",
+    "A thoughtfully crafted kitchen operations demo. Orchestrate tickets, prepare your stations, and find the rhythm of service.",
 };
 
 export default function RootLayout({

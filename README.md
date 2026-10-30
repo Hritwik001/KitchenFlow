@@ -1,42 +1,41 @@
-# KitchenFlow
+# KitchenFlow Atelier
 
-KitchenFlow is a premium restaurant kitchen operations dashboard built with Next.js, React, TypeScript, Tailwind CSS, and lucide-react.
+A working kitchen operations **portfolio demo**, redesigned around a cinematic welcome and a calm editorial workspace. Built with Next.js, React and TypeScript, with original culinary artwork and lightweight CSS motion.
 
-It is designed as a portfolio-grade product UI for high-volume restaurants where chefs, expediters, and managers need to track live tickets, station load, service health, and order details without visual clutter.
+## Run
 
-## Product Experience
+Node 22.15+ and npm are required. Python 3 is used only by the convenient static-preview command.
 
-- Live kitchen ticket board with New, Fire, Plating, and Ready lanes.
-- Priority, station, and search filters for fast service-time scanning.
-- Interactive ticket selection with a focused order detail panel.
-- One-click order progression through the kitchen workflow.
-- Station pulse cards for load, ticket count, and next send timing.
-- Service intelligence panel for delay risk, VIP/allergy visibility, and pacing.
-- Chef board with station ownership and live workload cues.
-- Premium motion system using lightweight opacity and transform transitions.
-
-## Tech Stack
-
-- Next.js App Router
-- React
-- TypeScript
-- Tailwind CSS
-- lucide-react icons
-
-## Local Development
-
-```bash
-npm install
+```sh
+npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000` in your browser. If another project is already using port 3000, Next.js will automatically offer the next available port.
+For a production export:
 
-## Quality Checks
-
-```bash
+```sh
 npm run lint
+npm test
 npm run build
+npm start
 ```
 
-Both commands should pass before deployment.
+Open `http://localhost:3101` for the exported build. Any static web host can serve `out/`. The separate Sites preview retains its identity in `.openai/hosting.json`. The original public Vercel deployment is not modified by this branch.
+
+## Explore
+
+Enter through the welcome or guided tour. Open a ticket, hold/release it, advance through cooking and plating, complete it and recall it from Completed. Create a new ticket; paused stations cannot receive new work. Update preparation or receive stock, then check the overview and service journal. Changes persist on this browser and can be exported as JSON. Reset requires confirmation.
+
+## Project map
+
+- `src/lib/kitchen.ts`: typed state, seed data, validation and domain transitions.
+- `src/components/Welcome.tsx`: cinematic entrance.
+- `src/app/page.tsx`: workspace views, dialogs, persistence and interactions.
+- `src/app/globals.css`: responsive visual system and reduced-motion rules.
+- `tests/kitchen.test.mjs`: meaningful transition, validation and serialization tests.
+- `docs/RESEARCH-AND-DECISIONS.md`: sources, choices, artwork prompts and limitations.
+- `docs/VALIDATION.md`: verification results and remaining proof gaps.
+
+## Scope
+
+Local browser data only. Fictional restaurant, crew and sample tickets. No authentication, multi-user backend, POS or payment integration. The app is designed to demonstrate frontend ownership without representing simulated features as production services. No commercial restaurant outcome or browser performance score is claimed.
