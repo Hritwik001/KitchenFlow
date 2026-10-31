@@ -2,6 +2,10 @@
 
 A working kitchen operations **portfolio demo**, redesigned around a cinematic welcome and a calm editorial workspace. Built with Next.js, React and TypeScript, with original culinary artwork and lightweight CSS motion.
 
+[Explore the public demo](https://kitchenflow-atelier-hritwik.magic-mug-5846.chatgpt.site/) · [Watch the narrated desktop, mobile and tablet walkthrough](demo/kitchenflow-demo.mp4)
+
+![KitchenFlow Atelier welcome](docs/screenshots/01-welcome.jpg)
+
 ## Run
 
 Node 22.15+ and npm are required. Python 3 is used only by the convenient static-preview command.
@@ -20,7 +24,7 @@ npm run build
 npm start
 ```
 
-Open `http://localhost:3101` for the exported build. Any static web host can serve `out/`. The separate Sites preview retains its identity in `.openai/hosting.json`. The original public Vercel deployment is not modified by this branch.
+Open `http://localhost:3101` for the exported build. Any static web host can serve `out/`. The public Sites demo retains its identity in `.openai/hosting.json`. This repository now contains the Atelier edition; the previous implementation remains available in Git history.
 
 ## Explore
 

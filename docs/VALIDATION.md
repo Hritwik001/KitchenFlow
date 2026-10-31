@@ -29,4 +29,4 @@ Exported asset inventory (not a browser benchmark): all JavaScript chunks total 
 
 No Lighthouse score, field Core Web Vitals, frame-time trace, full screen-reader audit, exhaustive contrast certification, 200% zoom sweep, cross-browser certification, real-device test, backend authorization test or real restaurant validation. Do not turn build times or domain-test timing into website speed claims.
 
-The captioned video is an edited walkthrough assembled from actual application screenshots. It is not a continuous screen recording or proof of animation frame rate. Screenshots show synthetic demo data.
+The current 2-minute-20-second walkthrough records real application interactions in desktop, mobile and tablet browser views, with synthesized Indian-English narration. It replaces the earlier screenshot-based video. Responsive browser views are not physical-device certification or proof of animation frame rate. All footage uses synthetic demo data.
