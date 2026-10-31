@@ -90,7 +90,10 @@ export default function KitchenFlow() {
     [menu, setMenu] = useState(false),
     [history, setHistory] = useState(false),
     [command, setCommand] = useState(false),
-    [reset, setReset] = useState(false);
+    [reset, setReset] = useState(false),
+    [profileOpen, setProfileOpen] = useState(false);
+  const profileRef = useRef<HTMLDivElement>(null);
+  const profileButtonRef = useRef<HTMLButtonElement>(null);
   const stateRef = useRef<Kitchen | null>(null),
     dialogRef = useRef<HTMLDialogElement>(null),
     detailRef = useRef<HTMLDialogElement>(null);
@@ -149,6 +152,24 @@ export default function KitchenFlow() {
   }, []);
   const modal = showForm || command || reset;
   useEffect(() => {
+    if (!profileOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (!profileRef.current?.contains(event.target as Node)) setProfileOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setProfileOpen(false);
+        profileButtonRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", dismiss);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", dismiss);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [profileOpen]);
+  useEffect(() => {
     if (modal) dialogRef.current?.showModal();
     else dialogRef.current?.close();
   }, [modal]);
@@ -162,6 +183,16 @@ export default function KitchenFlow() {
       sessionStorage.setItem("kf-entered", "yes");
     } catch {}
     setView("Overview");
+  }
+  function returnHome() {
+    setProfileOpen(false);
+    setMenu(false);
+    setTour(-1);
+    setWelcome(true);
+    try {
+      sessionStorage.removeItem("kf-entered");
+    } catch {}
+    window.scrollTo({ top: 0, behavior: "instant" });
   }
   function save(next: Kitchen) {
     localStorage.setItem(KEY, JSON.stringify(next));
@@ -384,7 +415,32 @@ export default function KitchenFlow() {
             >
               <Search size={18} />
             </button>
-            <span className="topbar-avatar">M</span>
+            <div
+              className="profile-control"
+              ref={profileRef}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) setProfileOpen(false);
+              }}
+            >
+              <button
+                className="topbar-avatar profile-trigger"
+                ref={profileButtonRef}
+                aria-label="Profile options"
+                aria-expanded={profileOpen}
+                aria-controls="profile-options"
+                onClick={() => setProfileOpen((open) => !open)}
+              >M</button>
+              {profileOpen && (
+                <div className="profile-popover" id="profile-options">
+                  <strong>Mateo Laurent</strong>
+                  <span>Head chef · Demo workspace</span>
+                  <button onClick={returnHome}>
+                    <Home size={17} aria-hidden="true" /> Return to home
+                  </button>
+                  <small>Your kitchen progress stays saved.</small>
+                </div>
+              )}
+            </div>
           </div>
         </header>
         <main id="workspace" className="workspace">
